@@ -186,6 +186,9 @@ def test_query(config):
     results = p.query(sortby=[{'property': 'title', 'order': '-'}])
     assert results['features'][0]['id'] == '8a09413a-0a01-4aab-8925-720d987deb20'  # noqa
 
+    results = p.query(q='(.%2B)%2B!')
+    assert len(results['features']) == 0
+
 
 def test_query_no_geom(config2):
     p = TinyDBCatalogueProvider(config2)
