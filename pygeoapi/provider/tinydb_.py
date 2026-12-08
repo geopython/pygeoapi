@@ -440,8 +440,10 @@ class TinyDBCatalogueProvider(TinyDBProvider):
         :returns: `Query` object
         """
 
+        search_element = ' +'.join(re.escape(t) for t in s.split())
+
         return Q.properties["_metadata-anytext"].search(
-            ' +'.join(s.split()), flags=re.IGNORECASE)
+            search_element, flags=re.IGNORECASE)
 
     def _add_search_query(self, search_object,
                           search_term: str = None) -> Union[str, None]:
