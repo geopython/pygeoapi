@@ -3,7 +3,7 @@
 # Authors: yves.choquette <yves.choquette@NRCan-RNCan.gc.ca>
 #
 # Copyright (c) 2022 Yves Choquette
-# Copyright (c) 2023 Tom Kralidis
+# Copyright (c) 2026 Tom Kralidis
 #
 # Permission is hereby granted, free of charge, to any person
 # obtaining a copy of this software and associated documentation
@@ -33,7 +33,8 @@ import logging
 import os
 import json
 
-from pygeoapi.provider.base import (BaseProvider, ProviderNotFoundError)
+from pygeoapi.provider.base import (BaseProvider, ProviderInvalidQueryError,
+                                    ProviderNotFoundError)
 from pygeoapi.util import url_join
 
 LOGGER = logging.getLogger(__name__)
@@ -69,6 +70,11 @@ class HateoasProvider(BaseProvider):
         resource_type = None
         root_link = None
         child_links = []
+
+        if '..' in entrypath:
+            msg = 'Invalid path requested'
+            LOGGER.error(f'{msg}: {entrypath}')
+            raise ProviderInvalidQueryError(msg)
 
         data_path = self.data + entrypath
 
