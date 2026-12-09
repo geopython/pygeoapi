@@ -31,6 +31,7 @@
 import importlib
 import logging
 from typing import Any
+import sys
 
 LOGGER = logging.getLogger(__name__)
 
@@ -125,6 +126,10 @@ def load_plugin(plugin_type: str, plugin_def: dict) -> Any:
         raise InvalidPluginError(msg)
 
     if '.' in name:  # dotted path
+        if name.split('.')[0] in sys.stdlib_module_names:
+            msg = 'Invalid plugin name'
+            LOGGER.exception(msg)
+            raise InvalidPluginError(msg)
         packagename, classname = name.rsplit('.', 1)
     else:  # core formatter
         packagename, classname = plugin_list[name].rsplit('.', 1)
