@@ -221,6 +221,26 @@ class SensorThingsProvider(BaseProvider):
             msg = f"Failed to delete item: {response.text}"
             raise ProviderConnectionError(msg)
 
+    def sanitize_attribute_value(self, value) -> str:
+        """
+        Sanitize an attribute value used in an OData filter
+
+        :param value: `str` of attribute value
+
+        :returns: `str` of sanitized attribute value
+        """
+
+        if value is None:
+            return 'null'
+
+        if isinstance(value, bool):
+            return str(value).lower()
+
+        if isinstance(value, (int, float)):
+            return str(value)
+
+        return "'" + str(value).replace("'", "''") + "'"
+
     def _load(self, offset=0, limit=10, resulttype='results',
               bbox=[], datetime_=None, properties=[], sortby=[],
               select_properties=[], skip_geometry=False, q=None):
@@ -372,9 +392,9 @@ class SensorThingsProvider(BaseProvider):
         ret = []
         for (name, value) in properties:
             if name in ENTITY:
-                ret.append(f'{name}/@iot.id eq {value}')
+                ret.append(f'{name}/@iot.id eq {self.sanitize_attribute_value(value)}')  # noqa
             else:
-                ret.append(f'{name} eq {value}')
+                ret.append(f'{name} eq {self.sanitize_attribute_value(value)}')
 
         if bbox:
             entity_ = entity or self.entity

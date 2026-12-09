@@ -145,13 +145,13 @@ class SensorThingsEDRProvider(BaseEDRProvider, SensorThingsProvider):
                 ['@iot.id', f"'{p}'" if isinstance(p, str) else p]
                 for p in select_properties
             ]
-            ret = [f'{name} eq {value}' for (name, value) in properties]
+            ret = [f'{name} eq {self.sanitize_attribute_value(value)}' for (name, value) in properties]  # noqa
             params['$filter'] = ' or '.join(ret)
 
         filter_ = f'$filter={self._make_dtf(datetime_)};' if datetime_ else ''
         if location_id:
             expand[0] = (
-                f'Datastreams($filter=Thing/@iot.id eq {location_id};'
+                f'Datastreams($filter=Thing/@iot.id eq {self.sanitize_attribute_value(location_id)};'  # noqa
                 '$select=description,name,unitOfMeasurement)'
             )
             expand.append(
@@ -220,7 +220,7 @@ class SensorThingsEDRProvider(BaseEDRProvider, SensorThingsProvider):
                 ['@iot.id', f"'{p}'" if isinstance(p, str) else p]
                 for p in select_properties
             ]
-            ret = [f'{name} eq {value}' for (name, value) in properties]
+            ret = [f'{name} eq {self.sanitize_attribute_value(value)}' for (name, value) in properties]  # noqa
             params['$filter'] = ' or '.join(ret)
 
         filter_ = f'$filter={self._make_dtf(datetime_)};' if datetime_ else ''
@@ -273,7 +273,7 @@ class SensorThingsEDRProvider(BaseEDRProvider, SensorThingsProvider):
                 ['@iot.id', f"'{p}'" if isinstance(p, str) else p]
                 for p in select_properties
             ]
-            ret = [f'{name} eq {value}' for (name, value) in properties]
+            ret = [f'{name} eq {self.sanitize_attribute_value(value)}' for (name, value) in properties]  # noqa
             params['$filter'] = ' or '.join(ret)
 
         filter_ = f'$filter={self._make_dtf(datetime_)};' if datetime_ else ''
