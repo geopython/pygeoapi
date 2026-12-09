@@ -44,6 +44,7 @@ from pygeoapi.api.processes import (
     describe_processes, execute_process, delete_job, get_job_result, get_jobs
 )
 from pygeoapi.formats import FORMAT_TYPES, F_HTML, F_JSON
+from pygeoapi.plugin import InvalidPluginError
 from pygeoapi.util import yaml_load
 
 from tests.util import get_test_file_path, mock_api_request
@@ -51,14 +52,26 @@ from tests.util import get_test_file_path, mock_api_request
 
 @pytest.fixture()
 def config_process_metadata() -> dict:
-    """ Returns a pygeoapi configuration with process metadata."""
+    """Returns a pygeoapi configuration with process metadata."""
     with open(get_test_file_path('pygeoapi-test-config-process-metadata.yml')) as fh:  # noqa
+        return yaml_load(fh)
+
+
+@pytest.fixture()
+def config_process_metadata_invalid() -> dict:
+    """Returns a pygeoapi configuration with invalid process metadata."""
+    with open(get_test_file_path('pygeoapi-test-config-process-metadata-invalid.yml')) as fh:  # noqa
         return yaml_load(fh)
 
 
 @pytest.fixture()
 def api_process_metadata(config_process_metadata, openapi):
     return API(config_process_metadata, openapi)
+
+
+@pytest.fixture()
+def api_process_metadata_invalid(config_process_metadata_invalid, openapi):
+    return API(config_process_metadata_invalid, openapi)
 
 
 def test_describe_processes(config, api_):
@@ -183,6 +196,16 @@ def test_describe_processes_metadata(config_process_metadata,
     assert len(data['outputTransmission']) == 2
     assert 'value' in data['outputTransmission']
     assert 'reference' in data['outputTransmission']
+
+
+def test_describe_processes_metadata_invalid(
+        config_process_metadata_invalid, api_process_metadata_invalid):
+
+    req = mock_api_request({'limit': 1})
+
+    with pytest.raises(InvalidPluginError):
+        rsp_headers, code, response = describe_processes(
+            api_process_metadata_invalid, req, 'echo')
 
 
 def test_execute_process(config, api_):
