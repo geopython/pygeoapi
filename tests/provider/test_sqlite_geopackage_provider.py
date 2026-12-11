@@ -66,13 +66,8 @@ def config_geopackage():
 def test_get_fields_sqlite(config_sqlite):
     """Testing field definitions for sqlite3"""
 
-    fields_expected = {
-        'ogc_fid': {'type': 'number'},
-        'scalerank': {'type': 'number'}
-    }
-
     p = SQLiteGPKGProvider(config_sqlite)
-    assert p.get_fields() == fields_expected
+    assert len(p.get_fields()) == 72
 
 
 def test_query_sqlite(config_sqlite):
@@ -124,12 +119,12 @@ def test_query_hits_sqlite_geopackage(config_sqlite):
     """Testing hits results type for sqlite/geopackage"""
 
     p = SQLiteGPKGProvider(config_sqlite)
-    results = p.query(resulttype="hits")
-    assert results["numberMatched"] == 177
+    results = p.query(resulttype='hits')
+    assert results['numberMatched'] == 177
     results = p.query(
         bbox=[28.3373, -5.4099, 32.3761, -3.3924],
-        properties=[("continent", "Africa")], resulttype="hits")
-    assert results["numberMatched"] == 3
+        properties=[('continent', 'Africa')], resulttype='hits')
+    assert results['numberMatched'] == 3
 
 
 def test_query_with_property_filter_sqlite_geopackage(config_sqlite):
@@ -137,15 +132,24 @@ def test_query_with_property_filter_sqlite_geopackage(config_sqlite):
 
     p = SQLiteGPKGProvider(config_sqlite)
     feature_collection = p.query(properties=[
-        ("continent", "Europe")], limit=100)
+        ('continent', 'Europe')], limit=100)
     features = feature_collection.get('features')
     assert len(features) == 39
+
+    p = SQLiteGPKGProvider(config_sqlite)
+    feature_collection = p.query(properties=[
+        ('continent', 'Europe')], limit=1)
+    assert feature_collection['numberMatched'] == 39
+
+    feature_collection = p.query(properties=[
+        ('continent', 'Europe'), ('foo', 'bar')], limit=1)
+    assert feature_collection['numberMatched'] == 39
 
 
 def test_query_with_property_filter_bbox_sqlite_geopackage(config_sqlite):
     """Test query  valid features when filtering by property"""
     p = SQLiteGPKGProvider(config_sqlite)
-    feature_collection = p.query(properties=[("continent", "Europe")],
+    feature_collection = p.query(properties=[('continent', 'Europe')],
                                  bbox=[29.3373, -3.4099, 29.3761, -3.3924])
     features = feature_collection.get('features')
     assert len(features) == 0

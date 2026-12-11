@@ -5,7 +5,7 @@
 #
 # Copyright (c) 2019 Just van den Broecke
 # Copyright (c) 2025 Francesco Bartoli
-# Copyright (c) 2022 Tom Kralidis
+# Copyright (c) 2026 Tom Kralidis
 #
 # Permission is hereby granted, free of charge, to any person
 # obtaining a copy of this software and associated documentation
@@ -112,8 +112,8 @@ class OGRProvider(BaseProvider):
         self.ogr = osgeo_ogr
         # http://trac.osgeo.org/gdal/wiki/PythonGotchas
         self.gdal = osgeo_gdal
-        LOGGER.info("Using GDAL/OGR version: %d"
-                    % int(osgeo_gdal.VersionInfo('VERSION_NUM')))
+        gdal_version = int(osgeo_gdal.VersionInfo('VERSION_NUM'))
+        LOGGER.info(f'Using GDAL/OGR version: {gdal_version}')
 
         # install error handler
         err = GdalErrorHandler()
@@ -210,7 +210,7 @@ class OGRProvider(BaseProvider):
                 self.conn = _ignore_gdal_error(
                     self.driver, 'Open', self.data_def['source'], 0)
         if not self.conn:
-            msg = 'Cannot open OGR Source: %s' % self.data_def['source']
+            msg = f"Cannot open OGR Source: {self.data_def['source']}"
             LOGGER.error(msg)
             raise Exception(msg)
 
@@ -321,9 +321,15 @@ class OGRProvider(BaseProvider):
             if properties:
                 LOGGER.debug('processing properties')
 
-                attribute_filter = ' and '.join(
-                    map(lambda x: f'{x[0]} = {self.sanitize_attribute_value(x[1])}', properties)  # noqa
-                )
+                attribute_filters = []
+
+                for prop, value in properties:
+                    if prop not in self._fields:
+                        LOGGER.debug(f'property {prop} not found; skipping')
+                    else:
+                        attribute_filters.append(f'{prop} = {self.sanitize_attribute_value(value)}')  # noqa
+
+                attribute_filter = ' and '.join(attribute_filters)
 
                 LOGGER.debug(attribute_filter)
 
@@ -342,7 +348,7 @@ class OGRProvider(BaseProvider):
                     crs_transform_spec=crs_transform_spec,
                 )
             else:
-                LOGGER.error('Invalid resulttype: %s' % resulttype)
+                LOGGER.error(f'Invalid resulttype: {resulttype}')
 
         except RuntimeError as err:
             LOGGER.error(err)
@@ -863,8 +869,8 @@ class GdalErrorHandler:
         self.err_num = err_num
         self.err_msg = err_msg
 
-        LOGGER.error('Error Number: %s, Type: %s, Msg: %s' % (
-            self.err_num, level, self.err_msg))
+        msg = f'Error Number: {self.err_num}, {level}, {self.err_msg}'
+        LOGGER.error(msg)
         last_error = osgeo_gdal.GetLastErrorMsg()
         if self.err_level >= osgeo_gdal.CE_Failure:
             if 'HTTP error code' in last_error:

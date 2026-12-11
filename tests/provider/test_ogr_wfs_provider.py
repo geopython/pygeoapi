@@ -6,7 +6,7 @@
 #
 # Copyright (c) 2019 Just van den Broecke
 # Copyright (c) 2025 Francesco Bartoli
-# Copyright (c) 2022 Tom Kralidis
+# Copyright (c) 2026 Tom Kralidis
 #
 # Permission is hereby granted, free of charge, to any person
 # obtaining a copy of this software and associated documentation
@@ -164,19 +164,34 @@ def test_query_bboxs(config_MapServer_WFS_cities, mock_ogr_layer):
 
 
 def test_query_with_property_filtering(
-    config_MapServer_WFS_cities, mock_ogr_layer,
+    config_MapServer_WFS_cities, mock_ogr_layer
 ):
     """Testing query with property filtering on geoserver backend"""
 
     p = OGRProvider(config_MapServer_WFS_cities)
+    p._fields = {
+        'NA2DESC': {'type': 'string'},
+        'NA3DESC': {'type': 'string'}
+    }
 
     p.query(
         properties=[
             ('NA2DESC', 'Greece'),
-            ('NA3DESC', 'Europe'),
+            ('NA3DESC', 'Europe')
         ]
     )
 
     mock_ogr_layer.SetAttributeFilter.assert_called_with(
         "NA2DESC = 'Greece' and NA3DESC = 'Europe'"
+    )
+
+    p.query(
+        properties=[
+            ('NA2DESC', 'Greece'),
+            ('column404', 'Europe')
+        ]
+    )
+
+    mock_ogr_layer.SetAttributeFilter.assert_called_with(
+        "NA2DESC = 'Greece'"
     )
