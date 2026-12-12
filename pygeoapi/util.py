@@ -814,13 +814,17 @@ def is_request_allowed(url: str, allow_internal: bool = False) -> bool:
 
     u = urlparse(url)
 
+    if u.scheme not in ['http', 'https']:
+        return is_allowed
+
     ip = socket.gethostbyname(u.hostname)
 
-    is_private = ipaddress.ip_address(ip).is_private
+    ipaddress_ = ipaddress.ip_address(ip)
 
-    if not is_private:
+    if ipaddress_.is_global:
         is_allowed = True
-    if is_private and allow_internal:
+
+    if not ipaddress_.is_global and allow_internal:
         is_allowed = True
 
     return is_allowed
