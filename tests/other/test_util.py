@@ -347,6 +347,10 @@ def test_get_choice_from_headers_drops_q_zero():
 
 @pytest.mark.parametrize('url,allow_internal,result', [
     ['http://127.0.0.1/test', False, False],
+    ['http://169.254.169.254', False, False],
+    ['ftp://169.254.169.254', False, False],
+    ['http://100.100.100.200', False, False],
+    ['http://100.64.0.1', False, False],
     ['http://127.0.0.1/test', True, True],
     ['http://192.168.0.12/test', False, False],
     ['http://192.168.0.12/test', True, True],
