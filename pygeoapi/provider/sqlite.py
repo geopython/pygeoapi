@@ -5,7 +5,7 @@
 #          Francesco Bartoli <xbartolone@gmail.com>
 #
 # Copyright (c) 2018 Jorge Samuel Mendes de Jesus
-# Copyright (c) 2023 Tom Kralidis
+# Copyright (c) 2026 Tom Kralidis
 # Copyright (c) 2025 Francesco Bartoli
 #
 # Permission is hereby granted, free of charge, to any person
@@ -95,10 +95,12 @@ class SQLiteGPKGProvider(BaseProvider):
             for item in results:
                 json_type = None
 
-                if item['type'] in ['INTEGER', 'REAL']:
+                if item['type'] in ['FLOAT', 'INTEGER', 'REAL']:
                     json_type = 'number'
-                elif item['type'].startswith('TEXT') or item['type'] == 'BLOB':
+                elif item['type'].startswith(('TEXT', 'VARCHAR')) or item['type'] == 'BLOB':  # noqa
                     json_type = 'string'
+                else:
+                    LOGGER.debug(f"type not found: {item['type']}")
 
                 if json_type is not None:
                     self._fields[item['name']] = {'type': json_type}
@@ -119,23 +121,36 @@ class SQLiteGPKGProvider(BaseProvider):
         :returns: str, tuple
         """
 
-        where_values = tuple()
-        where_clause = " WHERE " if (properties or bbox) else ""
-        if not where_clause:
-            return where_clause, where_values
+        LOGGER.debug(f'properties {properties}')
+
+        if not properties and not bbox:
+            LOGGER.debug('empty query; no predicates passed')
+            return '', tuple()
+
+        filters = []
+        values = []
 
         if properties:
-            where_clause += " AND ".join(
-                [f"{k}=?" for k, v in properties])
-            where_values += where_values + tuple((v for k, v in properties))
-
+            LOGGER.debug('adding property filters')
+            for prop, value in properties:
+                if prop not in self._fields:
+                    LOGGER.debug(f'property {prop} not found')
+                else:
+                    filters.append(f'{prop} = ?')
+                    values.append(value)
         if bbox:
-            if properties:
-                where_clause += " AND "
-            where_clause += f" Intersects({self.geom_col}, BuildMbr(?,?,?,?)) "
-            where_values += tuple(bbox)
-        # WHERE continent=? <class 'tuple'>: ('Europe',)
-        return where_clause, where_values
+            LOGGER.debug('adding bbox filter')
+            filters.append(f'Intersects({self.geom_col}, BuildMbr(?,?,?,?))')
+            values.extend(bbox)
+
+        if len(filters) == 0 and len(values) == 0:
+            LOGGER.debug('empty query; no predicates processed')
+            return '', tuple()
+
+        where_clause = ' WHERE ' + ' AND '.join(filters)
+        LOGGER.debug(where_clause)
+
+        return where_clause, tuple(values)
 
     def __response_feature(self, row_data, skip_geometry=False):
         """
