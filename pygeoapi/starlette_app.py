@@ -109,7 +109,7 @@ def call_api_threadsafe(
 
 def _to_response(headers: dict, status: int,
                  content: str | bytes) -> Response:
-    if headers['Content-Type'] == 'text/html':
+    if headers and headers.get('Content-Type') == 'text/html':
         response = HTMLResponse(content=content, status_code=status)
     else:
         if isinstance(content, dict):
