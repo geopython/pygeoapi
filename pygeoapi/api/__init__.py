@@ -1081,7 +1081,7 @@ def get_collection_schema(api: API, request: Union[APIRequest, Any],
                 continue
 
         schema['properties'][k] = v
-        if v['type'] == 'float':
+        if v.get('type', '') == 'float':
             schema['properties'][k]['type'] = 'number'
         if v.get('format') is None:
             schema['properties'][k].pop('format', None)

@@ -44,6 +44,21 @@ LOGGER = logging.getLogger(__name__)
 
 FIELD_NAME = 'columns_field_name'
 DATA_TYPE = 'columns_datatype'
+DATA_TYPE_MAPPINGS = {
+    'Calendar date': {'type': 'string', 'format': 'date'},
+    'Number': {'type': 'number'},
+    'Text': {'type': 'string'},
+    'URL': {'type': 'string', 'format': 'uri'},
+    'Fixed Timestamp': {'type': 'string', 'format': 'date-time'},
+    'Floating Timestamp': {'type': 'string', 'format': 'date-time'},
+    'Line': {'format': 'geometry-linestring'},
+    'Location': {'format': 'geometry-any'},
+    'MultiLine': {'format': 'geometry-multilingstring'},
+    'MultiPoint': {'format': 'geometry-multipoint'},
+    'MultiPolygon': {'format': 'geometry-multipolygon'},
+    'Point': {'format': 'geometry-point'},
+    'Polygon': {'format': 'geometry-polygon'}
+}
 
 
 class SODAServiceProvider(BaseProvider):
@@ -88,7 +103,8 @@ class SODAServiceProvider(BaseProvider):
             fields = self.properties or resource[FIELD_NAME]
             for field in fields:
                 idx = resource[FIELD_NAME].index(field)
-                self._fields[field] = {'type': resource[DATA_TYPE][idx]}
+                type_ = resource[DATA_TYPE][idx]
+                self._fields[field] = DATA_TYPE_MAPPINGS[type_]
 
         return self._fields
 
@@ -230,11 +246,14 @@ class SODAServiceProvider(BaseProvider):
         :returns: SODA query `$where` clause
         """
 
+        def escape_value(value):
+            return str(value).replace("'", "''")
+
         ret = []
 
         if properties != []:
             ret.extend(
-                [f'{k} = "{v}"' for (k, v) in properties]
+                [f"{k} = '{escape_value(v)}'" for (k, v) in properties]
             )
 
         if bbox != []:
