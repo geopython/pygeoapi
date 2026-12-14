@@ -537,6 +537,7 @@ def test_delete_job(api_):
     data = json.loads(response)
 
     assert code == HTTPStatus.OK
+    assert rsp_headers['Content-Type'] == FORMAT_TYPES[F_JSON]
     assert data['message'] == 'Job dismissed'
 
     rsp_headers, code, response = delete_job(api_, mock_api_request(), job_id)
@@ -550,8 +551,11 @@ def test_delete_job(api_):
 
     time.sleep(2)  # Allow time for async execution to complete
     job_id = rsp_headers['Location'].split('/')[-1]
-    rsp_headers, code, response = delete_job(api_, mock_api_request(), job_id)
+    rsp_headers, code, response = delete_job(
+        api_, mock_api_request({'f': 'html'}), job_id
+    )
     assert code == HTTPStatus.OK
+    assert rsp_headers['Content-Type'] == FORMAT_TYPES[F_JSON]
 
     rsp_headers, code, response = delete_job(api_, mock_api_request(), job_id)
     assert code == HTTPStatus.NOT_FOUND

@@ -206,3 +206,30 @@ def test_api_exception(config, api_):
         response = starlette_client.get('?f=foo&lang=fr')
         assert response.status_code == HTTPStatus.BAD_REQUEST
         assert response.headers['Content-Language'] == 'en-US'
+
+
+def test_delete_job():
+    with mock_starlette('pygeoapi-test-config.yml') as starlette_client:
+        exec_response = starlette_client.post(
+            '/processes/hello-world/execution',
+            json={'inputs': {'name': 'Starlette Delete Test'}},
+        )
+        assert exec_response.status_code == HTTPStatus.OK
+        job_id = exec_response.headers['Location'].split('/')[-1]
+
+        del_response = starlette_client.delete(f'/jobs/{job_id}')
+        assert del_response.status_code == HTTPStatus.OK
+        assert del_response.headers['content-type'] == 'application/json'
+        data = del_response.json()
+        assert data['jobID'] == job_id
+        assert data['status'] == 'dismissed'
+
+
+def test_to_response_without_content_type():
+    with mock_starlette('pygeoapi-test-config.yml'):
+        from pygeoapi import starlette_app
+
+        response = starlette_app._to_response(
+            {}, HTTPStatus.OK, '{"ok": true}'
+        )
+        assert response.status_code == HTTPStatus.OK
