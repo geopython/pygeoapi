@@ -47,7 +47,7 @@ class BaseProcessor:
         :param processor_def: processor definition
         :param process_metadata: process metadata `dict`
 
-        :returns: pygeoapi.processor.base.BaseProvider
+        :returns: pygeoapi.process.base.BaseProcessor
         """
 
         self.name = processor_def['name']
