@@ -59,7 +59,7 @@ def mock_socrata(dataset):
 
     def fake_get(*args, **kwargs):
         if kwargs.get('select') == 'count(*)':
-            count = 19 if kwargs.get('where') == 'region = "Nevada"' else 1006
+            count = 19 if kwargs.get('where') == "region = 'Nevada'" else 1006
             return [{'count': str(count)}]
         else:
             # get features
@@ -166,6 +166,17 @@ def dataset():
             'updatedAt': '2019-02-13T23:37:38.000Z'
         }
     }
+
+
+def test_get_fields(config, mock_socrata):
+    p = SODAServiceProvider(config)
+
+    fields = (p.get_fields())
+    assert fields['location']['format'] == 'geometry-point'
+    assert fields['depth']['type'] == 'number'
+    assert fields['location_state']['type'] == 'string'
+    assert fields['datetime']['type'] == 'string'
+    assert fields['datetime']['format'] == 'date'
 
 
 def test_query(config, mock_socrata):
