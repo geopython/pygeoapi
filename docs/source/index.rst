@@ -7,8 +7,11 @@
 pygeoapi |release| documentation
 ==================================
 
-.. image:: https://zenodo.org/badge/121585259.svg
-   :target: https://zenodo.org/badge/latestdoi/121585259
+.. image:: https://img.shields.io/badge/DOI-10.5281%2Fzenodo.5999665-blue.svg
+   :target: https://doi.org/10.5281/zenodo.5999665
+
+.. image:: /_static/notbyai.svg
+   :target: https://notbyai.fyi
 
 :Author: the pygeoapi team
 :Contact: pygeoapi at lists.osgeo.org
