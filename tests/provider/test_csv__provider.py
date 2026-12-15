@@ -206,3 +206,16 @@ def test_get_malformed(malformatted_config, caplog):
     assert results['numberReturned'] == 5
     assert results['features'][3]['geometry']['coordinates'] is None
     assert results['features'][4]['geometry']['coordinates'] is None
+
+
+def test_bbox_with_empty_geometry(tmp_path, config):
+    data = tmp_path / 'data.csv'
+    data.write_text('id,lat,long,name\n1,45,-75,a\n2,,,b\n3,0,0,c\n')
+    config['data'] = str(data)
+    config['id_field'] = 'id'
+    config['geometry'] = {'x_field': 'long', 'y_field': 'lat'}
+
+    results = CSVProvider(config).query(bbox=[-80, 40, -70, 50])
+
+    assert [f['id'] for f in results['features']] == ['1', '2']
+    assert results['features'][1]['geometry']['coordinates'] is None

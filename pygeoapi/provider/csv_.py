@@ -221,10 +221,13 @@ class CSVProvider(BaseProvider):
         :returns: `bool` of whether point geometry intersects with bbox
         """
 
-        if None in [data.get(self.geometry_x), data.get(self.geometry_y)]:
+        try:
+            point = Point(float(data[self.geometry_x]),
+                          float(data[self.geometry_y]))
+        except (KeyError, TypeError, ValueError):
+            # no usable geometry, same as a null geometry
             return True
 
-        point = Point(data[self.geometry_x], data[self.geometry_y])
         bbox2 = box(*bbox)
 
         return bbox2.intersects(point)
