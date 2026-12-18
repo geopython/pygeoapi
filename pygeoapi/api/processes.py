@@ -275,6 +275,15 @@ def get_jobs(api: API, request: APIRequest,
 
     if job_id is None:
         jobs_data = api.manager.get_jobs(limit=limit, offset=offset)
+
+        # NOTE: field 'started' may be empty, while 'created' is
+        # always a valid date.
+        # Consider ordering by 'started' instead:
+        # jobs = sorted(
+        #     jobs_data['jobs'],
+        #     key=lambda k: (k['created'] is None, k['created'])
+        # )
+
         # TODO: For pagination to work, the provider has to do the sorting.
         #       Here we do sort again in case the provider doesn't support
         #       pagination yet and always returns all jobs.
@@ -356,14 +365,9 @@ def get_jobs(api: API, request: APIRequest,
                 'title': l10n.translate('Items (prev)', request.locale),
             })
 
-    next_link = False
-
-    if numberMatched > (limit + offset):
-        next_link = True
-    elif len(jobs) == limit:
-        next_link = True
-
-    if next_link:
+    # Avoid an empty next page by checking
+    #       numberMatched > offset + len(jobs).
+    if numberMatched > (offset + len(jobs)):
         next_ = offset + limit
         next_href = f'{uri}?offset={next_}{serialized_query_params}'
         serialized_jobs['links'].append(
