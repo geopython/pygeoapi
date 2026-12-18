@@ -87,6 +87,15 @@ def _create_job_request(job_id, locales):
     return APIRequest.from_flask(req, locales)
 
 
+def _create_jobs_request(locales, limit, offset):
+    environ = create_environ(
+        base_url='http://localhost:5000/jobs',
+        query_string=f'f=json&limit={limit}&offset={offset}',
+        method="GET")
+    req = Request(environ)
+    return APIRequest.from_flask(req, locales)
+
+
 def _create_results_request(job_id, locales):
     environ = create_environ(
         base_url=f'http://localhost:5000/jobs/{job_id}/results',
@@ -186,3 +195,58 @@ def test_job_sync_hello_world(api_, config):
     out_json = json.loads(response)
     assert out_json["code"] == "InvalidParameterValue"
     assert out_json["description"] == job_id
+
+
+def test_get_jobs_pagination(api_):
+    process_id = "hello-world"
+    job_ids = []
+    number_matched = api_.manager.get_jobs()['numberMatched']
+
+    try:
+        # Create three jobs before requesting the first page.
+        for _ in range(3):
+            req = _create_execute_request("World", "Hello", api_.locales)
+            headers, http_status, response = processes_api.execute_process(
+                api_, req, process_id)
+            assert http_status == 200
+            job_ids.append(headers['Location'].split('/')[-1])
+
+        req = _create_jobs_request(
+            api_.locales, limit=2, offset=number_matched
+        )
+        headers, http_status, response = processes_api.get_jobs(
+            api_, req, None)
+        assert http_status == 200
+        first_page = json.loads(response)
+        first_page_ids = {job['jobID'] for job in first_page['jobs']}
+        assert len(first_page_ids) == 2
+        assert any(link['rel'] == 'next' for link in first_page['links'])
+
+        # Add a newer job between page requests.
+        req = _create_execute_request("World", "Hello", api_.locales)
+        headers, http_status, response = processes_api.execute_process(
+            api_, req, process_id)
+        assert http_status == 200
+        job_ids.append(headers['Location'].split('/')[-1])
+
+        req = _create_jobs_request(
+            api_.locales, limit=2, offset=number_matched + 2
+        )
+        headers, http_status, response = processes_api.get_jobs(
+            api_, req, None)
+        assert http_status == 200
+        second_page = json.loads(response)
+        second_page_ids = {job['jobID'] for job in second_page['jobs']}
+
+        assert len(second_page_ids) == 2
+        assert first_page_ids.isdisjoint(second_page_ids)
+        assert first_page_ids | second_page_ids == set(job_ids)
+        assert not any(
+            link['rel'] == 'next' for link in second_page['links']
+        )
+    finally:
+        for job_id in job_ids:
+            req = _create_delete_request(job_id, api_.locales)
+            headers, http_status, response = processes_api.delete_job(
+                api_, req, job_id)
+            assert http_status == 200
