@@ -108,6 +108,7 @@ WORKDIR /pygeoapi
 
 # Install operating system dependencies
 RUN apt-get update -y \
+    && apt-get upgrade -y \
     && apt-get install -y ${DEB_BUILD_DEPS} \
     && add-apt-repository ppa:ubuntugis/ubuntugis-unstable \
     && apt-get --no-install-recommends install -y ${DEB_PACKAGES} \
