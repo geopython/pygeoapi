@@ -467,7 +467,13 @@ class OracleProvider(BaseProvider):
         where_conditions = []
 
         if properties:
-            prop_clauses = [f"{key} = :{key}" for key, value in properties]
+            prop_clauses = []
+            for key, _ in properties:
+                if key not in self._fields:
+                    LOGGER.debug(f'property {key} not found; skipping')
+                else:
+                    prop_clauses.append(f'{key} = :{key}')
+
             where_conditions += prop_clauses
             where_dict["properties"] = dict(properties)
 

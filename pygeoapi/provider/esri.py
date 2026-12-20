@@ -311,8 +311,11 @@ class ESRIServiceProvider(BaseProvider):
         p = []
 
         if properties:
-            for (k, v) in properties:
-                p.append(f'{k} = {self.sanitize_attribute_value(v)}')
+            for key, value in properties:
+                if key not in self._fields:
+                    LOGGER.debug(f'property {key} not found; skipping')
+                else:
+                    p.append(f'{key} = {self.sanitize_attribute_value(value)}')
 
         if datetime_ is not None:
 
