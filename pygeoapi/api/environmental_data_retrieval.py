@@ -400,11 +400,6 @@ def get_collection_edr_query(api: API, request: APIRequest,
             'InvalidParameterValue', msg)
 
     LOGGER.debug('Processing limit parameter')
-    if api.config['server'].get('limit') is not None:
-        msg = ('server.limit is no longer supported! '
-               'Please use limits at the server or collection '
-               'level (RFC5)')
-        LOGGER.warning(msg)
     try:
         limit = evaluate_limit(request.params.get('limit'),
                                api.config['server'].get('limits', {}),
