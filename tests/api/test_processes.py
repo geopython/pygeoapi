@@ -600,6 +600,8 @@ def test_get_jobs_pagination(api_):
     headers, code, response = get_jobs(api_, mock_api_request(), job_id=None)
     job_response = json.loads(response)
     assert len(job_response['jobs']) == 10
+    assert job_response['numberMatched'] == 18
+    assert job_response['numberReturned'] == 10
     assert next(
         link for link in job_response['links'] if link['rel'] == 'next'
     )['href'].endswith('/jobs?offset=10')

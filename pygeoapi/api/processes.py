@@ -105,11 +105,6 @@ def describe_processes(api: API, request: APIRequest,
             relevant_processes = [process]
         else:
             LOGGER.debug('Processing limit parameter')
-            if api.config['server'].get('limit') is not None:
-                msg = ('server.limit is no longer supported! '
-                       'Please use limits at the server or collection '
-                       'level (RFC5)')
-                LOGGER.warning(msg)
             try:
                 limit = evaluate_limit(request.params.get('limit'),
                                        api.config['server'].get('limits', {}),
@@ -294,6 +289,8 @@ def get_jobs(api: API, request: APIRequest,
 
     serialized_jobs = {
         'jobs': [],
+        'numberMatched': numberMatched,
+        'numberReturned': len(jobs),
         'links': [{
             'href': f"{api.base_url}/jobs?f={F_HTML}",
             'rel': request.get_linkrel(F_HTML),
