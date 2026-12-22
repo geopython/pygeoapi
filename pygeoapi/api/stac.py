@@ -406,8 +406,6 @@ def search(api: API, request: Union[APIRequest, Any]) -> Tuple[dict, int, str]:
 
     if stac_api_response.get('numberMatched', -1) > (limit + offset):
         next_link = True
-    elif len(stac_api_response['features']) == limit:
-        next_link = True
 
     if offset > 0:
         prev_link = True

@@ -357,8 +357,6 @@ def get_jobs(api: API, request: APIRequest,
 
     if numberMatched > (limit + offset):
         next_link = True
-    elif len(jobs) == limit:
-        next_link = True
 
     if next_link:
         next_ = offset + limit

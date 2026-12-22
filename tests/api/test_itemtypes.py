@@ -245,6 +245,22 @@ def test_get_collection_items(config, api_):
 
     assert code == HTTPStatus.BAD_REQUEST
 
+    # limit = total items
+    req = mock_api_request({'limit': 5})
+    rsp_headers, code, response = get_collection_items(api_, req, 'obs')
+    features = json.loads(response)
+
+    assert len(features['features']) == 5
+    assert 'next' not in [link.get('rel') for link in features['links']]
+
+    # limit = 1, offset=4
+    req = mock_api_request({'limit': 1, 'offset': 4})
+    rsp_headers, code, response = get_collection_items(api_, req, 'obs')
+    features = json.loads(response)
+
+    assert len(features['features']) == 1
+    assert 'next' not in [link.get('rel') for link in features['links']]
+
     req = mock_api_request({'offset': 2})
     rsp_headers, code, response = get_collection_items(api_, req, 'obs')
     features = json.loads(response)
@@ -646,8 +662,8 @@ def test_get_collection_item(config, api_):
     feature = json.loads(response)
 
     assert feature['properties']['stn_id'] == 35
-    assert 'prev' not in feature['links']
-    assert 'next' not in feature['links']
+    assert 'prev' not in [link.get('rel') for link in feature['links']]
+    assert 'next' not in [link.get('rel') for link in feature['links']]
 
     req = mock_api_request()
     rsp_headers, code, response = get_collection_item(api_, req, 'norway_pop',
