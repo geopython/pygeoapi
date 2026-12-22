@@ -116,6 +116,35 @@ To integrate pygeoapi as part of another Starlette application:
 As a result, your application will be available at http://localhost:5000/ and pygeoapi will be available
 at http://localhost:5000/oapi
 
+``APP`` is built on first access from the ``PYGEOAPI_CONFIG`` and ``PYGEOAPI_OPENAPI`` environment
+variables. To build pygeoapi from a configuration loaded in your own code, use ``create_app`` with an
+``API`` instance. Each call returns a new application, so you can build another one when the
+configuration changes and mount it in place of the old one:
+
+.. code-block:: python
+
+   from pygeoapi.api import API
+   from pygeoapi.starlette_app import create_app
+
+   pygeoapi_app = create_app(API(config, openapi))
+
+``get_routes`` returns the routes for an ``API`` instance. They read the ``API`` from the
+application built by ``create_app``, so they work only in that application. You can add or replace
+routes and pass the result to ``create_app``, which adds the static files, the URL prefix and the
+middleware set by the configuration:
+
+.. code-block:: python
+
+   from starlette.routing import Route
+   from pygeoapi.api import API
+   from pygeoapi.starlette_app import create_app, get_routes
+
+   api = API(config, openapi)
+   routes = [route for route in get_routes(api) if route.path != '/']
+   routes.insert(0, Route('/', my_landing_page))
+
+   pygeoapi_app = create_app(api, routes=routes)
+
 Django
 ^^^^^^
 

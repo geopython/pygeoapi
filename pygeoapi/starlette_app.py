@@ -4,7 +4,7 @@
 #          Tom Kralidis <tomkralidis@gmail.com>
 #          Abdulazeez Abdulazeez Adeshina <youngestdev@gmail.com>
 #
-# Copyright (c) 2025 Francesco Bartoli
+# Copyright (c) 2026 Francesco Bartoli
 # Copyright (c) 2026 Tom Kralidis
 # Copyright (c) 2022 Abdulazeez Abdulazeez Adeshina
 #
@@ -33,13 +33,14 @@
 """ Starlette module providing the route paths to the api"""
 
 import asyncio
+from enum import Enum
 from http import HTTPStatus
 import os
 from typing import Callable, Union
 from pathlib import Path
 
 import click
-from starlette.routing import Route, Mount
+from starlette.routing import BaseRoute, Route, Mount
 from starlette.staticfiles import StaticFiles
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -64,31 +65,17 @@ from pygeoapi.openapi import load_openapi_document
 from pygeoapi.config import get_config
 from pygeoapi.util import get_api_rules
 
-CONFIG = get_config()
 
-if 'PYGEOAPI_OPENAPI' not in os.environ:
-    raise RuntimeError('PYGEOAPI_OPENAPI environment variable not set')
+_APP: Starlette | None = None
 
-OPENAPI = load_openapi_document()
-ASYNCAPI = load_asyncapi_document()
 
-if CONFIG['server'].get('admin'):
-    import pygeoapi.api.admin as admin_api
-    from pygeoapi.api.admin import Admin
+class APIEnum(Enum):
+    """API instance taken from the state of the requesting app"""
 
-p = Path(__file__)
+    ADMIN = 'admin'
 
-APP = Starlette(debug=True)
-STATIC_DIR = Path(p).parent.resolve() / 'static'
 
-try:
-    STATIC_DIR = Path(CONFIG['server']['templates']['static'])
-except KeyError:
-    pass
-
-API_RULES = get_api_rules(CONFIG)
-
-api_ = API(CONFIG, OPENAPI, ASYNCAPI)
+ADMIN = APIEnum.ADMIN
 
 
 def call_api_threadsafe(
@@ -122,11 +109,17 @@ def _to_response(headers: dict, status: int,
     return response
 
 
-async def execute_from_starlette(api_function, request: Request, *args,
-                                 skip_valid_check: bool = False,
-                                 alternative_api: API | None = None
-                                 ) -> Response:
-    actual_api = api_ if alternative_api is None else alternative_api
+async def execute_from_starlette(
+        api_function, request: Request, *args,
+        skip_valid_check: bool = False,
+        alternative_api: API | APIEnum | None = None
+) -> Response:
+    if alternative_api is None:
+        actual_api = request.app.state.api
+    elif alternative_api is ADMIN:
+        actual_api = request.app.state.admin
+    else:
+        actual_api = alternative_api
     api_request = await APIRequest.from_starlette(request, actual_api.locales)
     content: Union[str, bytes]
 
@@ -689,14 +682,16 @@ class ApiRulesMiddleware:
 
     def __init__(
             self,
-            app: ASGIApp
+            app: ASGIApp,
+            api_rules
     ) -> None:
         self.app = app
-        self.prefix = API_RULES.get_url_prefix('starlette')
+        self.api_rules = api_rules
+        self.prefix = api_rules.get_url_prefix('starlette')
 
     async def __call__(self, scope: Scope,
                        receive: Receive, send: Send) -> None:
-        if scope['type'] == "http" and API_RULES.strict_slashes:
+        if scope['type'] == "http" and self.api_rules.strict_slashes:
             path = scope['path']
             if path == self.prefix:
                 # If the root (landing page) is requested without a trailing
@@ -773,54 +768,130 @@ admin_routes = [
           methods=['GET', 'PUT', 'PATCH', 'DELETE'])
 ]
 
-if CONFIG['server'].get('admin', False):
-    ADMIN = Admin(CONFIG, OPENAPI)
-    api_routes.extend(admin_routes)
 
-url_prefix = API_RULES.get_url_prefix('starlette')
-APP = Starlette(
-    routes=[
-        Mount(f'{url_prefix}/static', StaticFiles(directory=STATIC_DIR)),
-        Mount(url_prefix or '/', routes=api_routes)
-    ]
-)
+def get_routes(api: API) -> list[BaseRoute]:
+    """
+    Get the pygeoapi routes for an API instance
 
-if url_prefix:
-    # If a URL prefix is in effect, Flask allows the static resource URLs
-    # to be written both with or without that prefix (200 in both cases).
-    # Starlette does not allow this, so for consistency we'll add a static
-    # mount here WITHOUT the URL prefix (due to router order).
-    APP.mount(
-        '/static', StaticFiles(directory=STATIC_DIR),
+    The routes read the API from the state of the application built by
+    `create_app`, so they work only in that application. Applications can
+    add or replace routes and pass the result to `create_app`.
+
+    :param api: API instance
+
+    :returns: `list` of Starlette routes
+    """
+
+    routes = list(api_routes)
+    if api.config['server'].get('admin', False):
+        routes.extend(admin_routes)
+    return routes
+
+
+def create_app(api: API | None = None, *,
+               routes: list[BaseRoute] | None = None) -> Starlette:
+    """
+    Build a Starlette application serving pygeoapi routes.
+
+    Each call returns a new application, so an application that mounts
+    pygeoapi can build another one from a new configuration and swap it.
+
+    :param api: API instance. If `None` then it's built from the
+                `PYGEOAPI_CONFIG` and `PYGEOAPI_OPENAPI` environment
+                variables
+    :param routes: routes to mount under the URL prefix. If `None` then
+                   the routes of `get_routes(api)` are used
+
+    :returns: Starlette application
+    """
+
+    if api is None:
+        config = get_config()
+        if 'PYGEOAPI_OPENAPI' not in os.environ:
+            raise RuntimeError('PYGEOAPI_OPENAPI environment variable not set')
+        api = API(config, load_openapi_document(), load_asyncapi_document())
+
+    config = api.config
+
+    if routes is None:
+        routes = get_routes(api)
+
+    static_dir = Path(__file__).parent.resolve() / 'static'
+    try:
+        static_dir = Path(config['server']['templates']['static'])
+    except KeyError:
+        pass
+
+    api_rules = get_api_rules(config)
+    url_prefix = api_rules.get_url_prefix('starlette')
+
+    app = Starlette(
+        routes=[
+            Mount(f'{url_prefix}/static', StaticFiles(directory=static_dir)),
+            Mount(url_prefix or '/', routes=routes)
+        ]
     )
+    app.state.api = api
 
-# If API rules require strict slashes, do not redirect
-if API_RULES.strict_slashes:
-    APP.router.redirect_slashes = False
-    APP.add_middleware(ApiRulesMiddleware)
+    if config['server'].get('admin', False):
+        global admin_api
+        import pygeoapi.api.admin as admin_api
+        app.state.admin = admin_api.Admin(config, api.openapi)
 
-# CORS: optionally enable from config.
-if CONFIG['server'].get('cors', False):
-    from starlette.middleware.cors import CORSMiddleware
-    APP.add_middleware(
-        CORSMiddleware,
-        allow_origins=['*'],
-        allow_methods=['*'],
-        expose_headers=['*']
-    )
+    if url_prefix:
+        # If a URL prefix is in effect, Flask allows the static resource URLs
+        # to be written both with or without that prefix (200 in both cases).
+        # Starlette does not allow this, so for consistency we'll add a static
+        # mount here WITHOUT the URL prefix (due to router order).
+        app.mount(
+            '/static', StaticFiles(directory=static_dir),
+        )
 
-try:
-    OGC_SCHEMAS_LOCATION = Path(CONFIG['server']['ogc_schemas_location'])
-except KeyError:
-    OGC_SCHEMAS_LOCATION = None
+    # If API rules require strict slashes, do not redirect
+    if api_rules.strict_slashes:
+        app.router.redirect_slashes = False
+        app.add_middleware(ApiRulesMiddleware, api_rules=api_rules)
 
-if (OGC_SCHEMAS_LOCATION is not None and
-        not OGC_SCHEMAS_LOCATION.name.startswith('http')):
-    if not OGC_SCHEMAS_LOCATION.exists():
-        raise RuntimeError('OGC schemas misconfigured')
-    APP.mount(
-        f'{url_prefix}/schemas', StaticFiles(directory=OGC_SCHEMAS_LOCATION)
-    )
+    # CORS: optionally enable from config.
+    if config['server'].get('cors', False):
+        from starlette.middleware.cors import CORSMiddleware
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=['*'],
+            allow_methods=['*'],
+            expose_headers=['*']
+        )
+
+    try:
+        ogc_schemas_location = Path(config['server']['ogc_schemas_location'])
+    except KeyError:
+        ogc_schemas_location = None
+
+    if (ogc_schemas_location is not None and
+            not ogc_schemas_location.name.startswith('http')):
+        if not ogc_schemas_location.exists():
+            raise RuntimeError('OGC schemas misconfigured')
+        app.mount(
+            f'{url_prefix}/schemas',
+            StaticFiles(directory=ogc_schemas_location)
+        )
+
+    return app
+
+
+def __getattr__(name: str):
+    """
+    Build `APP` from the environment on first access.
+    """
+
+    global _APP
+
+    if name == 'APP':
+        if _APP is None:
+            _APP = create_app()
+        return _APP
+
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
 
 
 @click.command()
@@ -838,6 +909,8 @@ def serve(ctx, server=None, debug=False):
     :returns: void
     """
 
+    config = get_config()
+
     log_level = 'info'
     if debug:
         log_level = 'debug'
@@ -846,8 +919,8 @@ def serve(ctx, server=None, debug=False):
         reload=True,
         log_level=log_level,
         loop='asyncio',
-        host=api_.config['server']['bind']['host'],
-        port=api_.config['server']['bind']['port'])
+        host=config['server']['bind']['host'],
+        port=config['server']['bind']['port'])
 
 
 if __name__ == "__main__":  # run locally, for testing
