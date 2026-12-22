@@ -626,3 +626,21 @@ def test_get_jobs_pagination(api_):
     job_response = json.loads(response)
     # might be more than 11 due to test interaction
     assert len(job_response['jobs']) >= 10
+
+    num_jobs = job_response['numberMatched']
+
+    # test jobs = limit
+    headers, code, response = get_jobs(
+        api_, mock_api_request({'limit': num_jobs}), job_id=None)
+    job_response = json.loads(response)
+    # might be more than 11 due to test interaction
+    assert len(job_response['jobs']) >= 10
+
+    # test jobs = limit=1, offset=num_jobs-1
+    headers, code, response = get_jobs(
+        api_, mock_api_request({'limit': '1',
+                                'offset': num_jobs-1}), job_id=None)
+    job_response = json.loads(response)
+    # might be more than 11 due to test interaction
+    assert len(job_response['jobs']) == 1
+    assert 'next' not in [link.get('rel') for link in job_response['links']]

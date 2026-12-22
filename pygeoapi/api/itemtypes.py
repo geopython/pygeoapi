@@ -613,8 +613,6 @@ def get_collection_items(
     else:
         if content.get('numberMatched', -1) > (limit + offset):
             next_link = True
-        elif len(content['features']) == limit:
-            next_link = True
 
         if offset > 0:
             prev_link = True
