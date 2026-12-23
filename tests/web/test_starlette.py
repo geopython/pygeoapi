@@ -29,17 +29,21 @@
 
 from contextlib import contextmanager
 from http import HTTPStatus
-from importlib import reload
+from importlib import import_module, reload
 import os
 from pathlib import Path
 import sys
 
 import pytest
 
+from starlette.responses import PlainTextResponse
+from starlette.routing import Route
 from starlette.testclient import TestClient as StarletteClient
 
+import pygeoapi
 from pygeoapi import __version__
 from pygeoapi.api import API
+from pygeoapi.starlette_app import create_app, get_routes
 from pygeoapi.util import get_api_rules, get_base_url, yaml_load
 
 from ..util import get_test_file_path
@@ -206,3 +210,64 @@ def test_api_exception(config, api_):
         response = starlette_client.get('?f=foo&lang=fr')
         assert response.status_code == HTTPStatus.BAD_REQUEST
         assert response.headers['Content-Language'] == 'en-US'
+
+
+def test_import_does_not_read_config(monkeypatch):
+    monkeypatch.delenv('PYGEOAPI_CONFIG', raising=False)
+    monkeypatch.delenv('PYGEOAPI_OPENAPI', raising=False)
+    # import the module again, and restore the current one afterwards
+    monkeypatch.delitem(sys.modules, 'pygeoapi.starlette_app')
+    monkeypatch.delattr(pygeoapi, 'starlette_app')
+
+    starlette_app = import_module('pygeoapi.starlette_app')
+
+    with pytest.raises(RuntimeError, match='PYGEOAPI_CONFIG'):
+        starlette_app.APP
+
+
+def test_create_app_from_api(api_, rules_api, config_with_rules):
+    # Two apps built from different configurations in the same process
+    # do not share state
+    prefix = get_api_rules(config_with_rules).get_url_prefix('starlette')
+
+    with StarletteClient(create_app(api_)) as client:
+        response = client.get('/conformance')
+        assert response.status_code == HTTPStatus.OK
+        assert 'X-API-Version' not in response.headers
+
+    with StarletteClient(create_app(rules_api)) as client:
+        client.follow_redirects = False
+        response = client.get(f'{prefix}/conformance')
+        assert response.status_code == HTTPStatus.OK
+        assert response.headers['X-API-Version'] == __version__
+        # strict slashes come from the configuration of this app
+        response = client.get(f'{prefix}/conformance/')
+        assert response.status_code == HTTPStatus.NOT_FOUND
+
+
+def test_create_app_with_custom_routes(api_):
+    async def landing_page(request):
+        return PlainTextResponse('custom landing page')
+
+    routes = [route for route in get_routes(api_) if route.path != '/']
+    routes.insert(0, Route('/', landing_page))
+
+    with StarletteClient(create_app(api_, routes=routes)) as client:
+        response = client.get('/')
+        assert response.status_code == HTTPStatus.OK
+        assert response.text == 'custom landing page'
+
+        response = client.get('/conformance')
+        assert response.status_code == HTTPStatus.OK
+
+
+def test_get_routes(api_, config, openapi):
+    paths = [route.path for route in get_routes(api_)]
+    assert '/' in paths
+    assert '/collections/{collection_id:path}/items' in paths
+    assert '/admin/config' not in paths
+
+    pytest.importorskip('jsonpatch')
+    config['server']['admin'] = True
+    paths = [route.path for route in get_routes(API(config, openapi))]
+    assert '/admin/config' in paths
