@@ -133,8 +133,15 @@ class PostgreSQLManager(BaseManager):
             if status is not None:
                 results = results.filter(self.c.status == status.value)
 
+            number_matched = results.count()
+            results = results.order_by(self.c.created.asc().nulls_last())
+            if limit is not None:
+                results = results.limit(limit)
+            if offset is not None:
+                results = results.offset(offset)
+
             jobs = [r._asdict() for r in results.all()]
-            return {'jobs': jobs, 'numberMatched': len(jobs)}
+            return {'jobs': jobs, 'numberMatched': number_matched}
 
     def add_job(self, job_metadata: dict) -> str:
         """
