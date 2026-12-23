@@ -32,7 +32,16 @@
 # test database in Docker
 
 import os
+import re
+from unittest.mock import patch
+
+from geoalchemy2 import Geometry
+from pyproj import CRS, Transformer
 import pytest
+from shapely.geometry import Point, Polygon, box
+from sqlalchemy import column, table
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.orm import Session
 
 from pygeoapi.provider.mvt_postgresql import MVTPostgreSQLProvider
 from pygeoapi.provider.tile import ProviderTileNotFoundError
@@ -69,6 +78,92 @@ def config():
         },
         'storage_crs': 'http://www.opengis.net/def/crs/EPSG/0/4326'
     }
+
+
+def _tile_sql(tileset, z, y, x, srid=25833):
+    """Compile the real tile query without reflecting a PostgreSQL table."""
+    provider = MVTPostgreSQLProvider.__new__(MVTPostgreSQLProvider)
+    provider.storage_crs = CRS.from_epsg(srid)
+    provider.options = {'zoom': {'min': 0, 'max': 15}}
+    provider.geom = 'geom'
+    provider.table_model = table(
+        'features', column('geom', Geometry(srid=srid))
+    ).c
+    provider._fields = {}
+    provider._engine = None
+
+    with patch.object(Session, 'execute') as execute:
+        execute.return_value.scalar.return_value = b'tile'
+        assert provider.get_tiles(tileset=tileset, z=z, y=y, x=x) == b'tile'
+
+    query = execute.call_args.args[0]
+    return str(query.compile(dialect=postgresql.dialect(),
+                             compile_kwargs={'literal_binds': True}))
+
+
+@pytest.mark.parametrize('srid', [3857, 4326])
+@pytest.mark.parametrize('tileset, envelope', [
+    ('WebMercatorQuad', 'ST_TileEnvelope(0, 0, 0)'),
+    ('WorldCRS84Quad', 'ST_MakeEnvelope(-180.0, -90.0, 0.0, 90.0, 4326)')
+])
+def test_tile_filter_direct(srid, tileset, envelope):
+    sql = _tile_sql(tileset, 0, 0, 0, srid)
+    bounds = f"ST_Transform({envelope}, 'EPSG:{srid}')"
+    assert f'WHERE features.geom && {bounds}' in sql
+
+
+@pytest.mark.parametrize('z, y, x', [(0, 0, 0), (2, 0, 2)])
+def test_tile_filter_wide_web_mercator(z, y, x):
+    # This point in Norway is in both tiles. Transforming only the
+    # corners misses it at z0 (collapsed envelope) and z2 (curved edge).
+    half = 20037508.342789244
+    size = 2 * half / 2 ** z
+    tile = box(x * size - half, half - (y + 1) * size,
+               (x + 1) * size - half, half - y * size)
+    mercator = Transformer.from_crs(4326, 3857, always_xy=True)
+    point = Point(mercator.transform(15, 66.52))
+    assert tile.contains(point)
+    utm = Transformer.from_crs(3857, 25833, always_xy=True)
+    corners = Polygon(utm.transform(*xy) for xy in tile.exterior.coords)
+    assert not corners.envelope.covers(Point(utm.transform(point.x, point.y)))
+
+    sql = _tile_sql('WebMercatorQuad', z, y, x)
+    assert 'WHERE' not in sql
+    assert 'ST_AsMVTGeom(' in sql
+    assert f'ST_TileEnvelope({z}, {x}, {y})' in sql
+
+
+@pytest.mark.parametrize('tileset, z, y, x, latitude', [
+    ('WebMercatorQuad', 3, 1, 4, 66.513261),
+    ('WebMercatorQuad', 4, 3, 8, 66.52),
+    ('WorldCRS84Quad', 2, 0, 4, 45.000001)
+])
+def test_tile_filter_curved_edge(tileset, z, y, x, latitude):
+    # The southern edge reaches its lowest northing between the corners
+    # at the central meridian of UTM zone 33N.
+    sql = _tile_sql(tileset, z, y, x)
+    match = re.search(
+        r'WHERE features\.geom && ST_MakeEnvelope\(([^)]+), 25833\)', sql)
+    assert match, sql
+    bounds = box(*map(float, match.group(1).split(',')))
+    utm = Transformer.from_crs(4326, 25833, always_xy=True)
+    assert bounds.contains(Point(utm.transform(15, latitude)))
+
+
+@pytest.mark.parametrize('tileset, z, y, x', [
+    ('WebMercatorQuad', 1, 0, 1),  # 180 degrees
+    ('WorldCRS84Quad', 0, 0, 1),  # 180 degrees
+    ('WorldCRS84Quad', 1, 0, 2),  # 90 degrees
+    ('WorldCRS84Quad', 2, 1, 6),  # outside the projection domain
+    ('WebMercatorQuad', 3, 3, 6),  # non-finite at the equator
+    ('WebMercatorQuad', 3, 4, 0),  # discontinuity across the UTM back side
+    ('WebMercatorQuad', 3, 4, 7),  # self-intersecting in UTM
+])
+def test_tile_filter_unsafe_envelope(tileset, z, y, x):
+    sql = _tile_sql(tileset, z, y, x)
+    assert 'WHERE' not in sql
+    assert 'ST_AsMVTGeom(' in sql
+    assert "ST_AsMVT(mvtrow, 'default')" in sql
 
 
 def test_metadata(config):

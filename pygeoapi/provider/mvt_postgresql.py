@@ -35,10 +35,16 @@
 #
 # =================================================================
 
+from functools import lru_cache
+from itertools import pairwise
 import logging
+from math import isfinite
 
 from geoalchemy2.functions import (ST_TileEnvelope, ST_Transform, ST_AsMVTGeom,
                                    ST_AsMVT, ST_CurveToLine, ST_MakeEnvelope)
+from pyproj import Transformer
+from pyproj.exceptions import ProjError
+from shapely.geometry import Polygon, box
 
 from sqlalchemy.sql import select
 from sqlalchemy.orm import Session
@@ -53,6 +59,12 @@ from pygeoapi.provider.tile import ProviderTileNotFoundError
 from pygeoapi.util import url_join
 
 LOGGER = logging.getLogger(__name__)
+
+
+@lru_cache
+def _tile_transformer(tile_crs, storage_crs):
+    """Reuse the projection across tiles with the same CRS pair."""
+    return Transformer.from_crs(tile_crs, storage_crs, always_xy=True)
 
 
 class MVTPostgreSQLProvider(BaseMVTProvider, PostgreSQLProvider):
@@ -158,10 +170,6 @@ class MVTPostgreSQLProvider(BaseMVTProvider, PostgreSQLProvider):
 
         envelope = self.get_envelope(z, y, x, tileset)
         geom_column = getattr(self.table_model, self.geom)
-        geom_filter = geom_column.intersects(
-            ST_Transform(envelope, self.storage_crs.to_string())
-        )
-
         out_srid = get_crs(tileset_schema.crs).to_string()
         mvtgeom = (
             ST_AsMVTGeom(
@@ -170,11 +178,12 @@ class MVTPostgreSQLProvider(BaseMVTProvider, PostgreSQLProvider):
             .label('mvtgeom')
         )
 
-        mvtrow = (
-            select(mvtgeom, *self.fields.values())
-            .filter(geom_filter)
-            .cte('mvtrow')
-        )
+        rows = select(mvtgeom, *self.fields.values())
+        bounds = self._get_filter_bounds(
+            envelope, out_srid, tileset_schema.tileMatrices[z], x, y)
+        if bounds is not None:
+            rows = rows.filter(geom_column.intersects(bounds))
+        mvtrow = rows.cte('mvtrow')
 
         mvtquery = select(
             ST_AsMVT(mvtrow.table_valued(), layer)
@@ -186,6 +195,55 @@ class MVTPostgreSQLProvider(BaseMVTProvider, PostgreSQLProvider):
             ) or None
 
         return result
+
+    def _get_filter_bounds(self, envelope, tile_crs, matrix, x, y):
+        """Return index bounds in the storage CRS, or rely on MVT clipping."""
+        storage_crs = self.storage_crs.to_string()
+        if storage_crs in ('EPSG:3857', 'EPSG:4326', 'OGC:CRS84'):
+            return ST_Transform(envelope, storage_crs)
+
+        # Wide tiles can fold or collapse when projected, even with
+        # densification. Both supported tile matrices span 360 degrees.
+        if 360 / matrix['matrixWidth'] >= 90:
+            return None
+
+        srid = self.storage_crs.to_epsg()
+        if srid is None:
+            return None
+
+        # Sample each edge in the tile CRS before projecting it. The
+        # extrema of a curved edge can lie well beyond its two endpoints.
+        left, top = matrix['pointOfOrigin']
+        size = -2 * left / matrix['matrixWidth']
+        xmin = left + x * size
+        ymax = top - y * size
+        tile = box(xmin, ymax - size, xmin + size, ymax)
+        outline = tile.segmentize(size / 64).exterior
+        try:
+            transformer = _tile_transformer(tile_crs, storage_crs)
+            coords = transformer.transform(*outline.xy, errcheck=True)
+        except ProjError:
+            return None
+
+        if not all(isfinite(v) for axis in coords for v in axis):
+            return None
+        projected = Polygon(zip(*coords))
+        if not projected.is_valid:
+            return None
+
+        # A projection discontinuity can still yield a valid polygon.
+        # A single sample interval spanning half the bounds is unsafe.
+        xmin, ymin, xmax, ymax = projected.bounds
+        span = max(xmax - xmin, ymax - ymin)
+        if any(abs(b - a) > span / 2 for axis in coords
+               for a, b in pairwise(axis)):
+            return None
+
+        # GeoAlchemy's intersects uses && (bounding boxes only). Allow
+        # one MVT grid unit for extrema between samples.
+        pad = span / 4096
+        return ST_MakeEnvelope(xmin - pad, ymin - pad,
+                               xmax + pad, ymax + pad, srid)
 
     def get_html_metadata(self, dataset, server_url, layer, tileset,
                           title, description, keywords, **kwargs):
