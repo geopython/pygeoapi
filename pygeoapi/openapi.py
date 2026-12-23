@@ -255,9 +255,9 @@ def get_oas_30(cfg: dict, fail_on_invalid_collection: bool = True) -> dict:
 
     api_rules = get_api_rules(cfg)
 
-    osl = get_ogc_schemas_location(cfg['server'])
-    OPENAPI_YAML['oapif-1'] = os.path.join(osl, 'ogcapi/features/part1/1.0/openapi/ogcapi-features-1.yaml')  # noqa
-    OPENAPI_YAML['oapif-2'] = os.path.join(osl, 'ogcapi/features/part2/1.0/openapi/ogcapi-features-2.yaml') # noqa
+    osl = get_ogc_schemas_location(cfg['server']).rstrip('/')
+    OPENAPI_YAML['oapif-1'] = f'{osl}/ogcapi/features/part1/1.0/openapi/ogcapi-features-1.yaml'  # noqa
+    OPENAPI_YAML['oapif-2'] = f'{osl}/ogcapi/features/part2/1.0/openapi/ogcapi-features-2.yaml' # noqa
 
     LOGGER.debug('setting up server info')
     oas = {
