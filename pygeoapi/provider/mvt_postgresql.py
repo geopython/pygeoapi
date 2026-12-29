@@ -43,7 +43,7 @@ from geoalchemy2.functions import (ST_TileEnvelope, ST_Transform, ST_AsMVTGeom,
 from sqlalchemy.sql import select
 from sqlalchemy.orm import Session
 
-from pygeoapi.crs import get_crs
+from pygeoapi.crs import get_crs, get_srid
 from pygeoapi.models.provider.base import (
     TileSetMetadata, TileMatrixSetEnum, LinkType)
 from pygeoapi.provider.base import ProviderConnectionError
@@ -158,11 +158,15 @@ class MVTPostgreSQLProvider(BaseMVTProvider, PostgreSQLProvider):
 
         envelope = self.get_envelope(z, y, x, tileset)
         geom_column = getattr(self.table_model, self.geom)
+        storage_srid = (
+            get_srid(self.storage_crs) or self.storage_crs.to_string()
+        )
         geom_filter = geom_column.intersects(
-            ST_Transform(envelope, self.storage_crs.to_string())
+            ST_Transform(envelope, storage_srid)
         )
 
-        out_srid = get_crs(tileset_schema.crs).to_string()
+        out_crs = get_crs(tileset_schema.crs)
+        out_srid = get_srid(out_crs) or out_crs.to_string()
         mvtgeom = (
             ST_AsMVTGeom(
                 ST_Transform(ST_CurveToLine(geom_column), out_srid),
