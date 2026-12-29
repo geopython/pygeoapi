@@ -271,3 +271,23 @@ def test_get_routes(api_, config, openapi):
     config['server']['admin'] = True
     paths = [route.path for route in get_routes(API(config, openapi))]
     assert '/admin/config' in paths
+
+
+def test_delete_job(api_):
+    with StarletteClient(create_app(api_)) as client:
+        response = client.post(
+            '/processes/hello-world/execution',
+            json={'inputs': {'name': 'Delete Test'}}
+        )
+        assert response.status_code == HTTPStatus.OK
+        job_id = response.headers['Location'].split('/')[-1]
+
+        response = client.delete(f'/jobs/{job_id}')
+        assert response.status_code == HTTPStatus.OK
+        assert response.headers['Content-Type'] == 'application/json'
+        data = response.json()
+        assert data['jobID'] == job_id
+        assert data['status'] == 'dismissed'
+
+        response = client.delete(f'/jobs/{job_id}')
+        assert response.status_code == HTTPStatus.NOT_FOUND
