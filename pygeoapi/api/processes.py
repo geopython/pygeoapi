@@ -586,7 +586,7 @@ def get_job_result(api: API, request: APIRequest,
         mimetype, job_output = api.manager.get_job_result(job_id)
     except JobResultNotFoundError:
         return api.get_exception(
-            HTTPStatus.INTERNAL_SERVER_ERROR, headers,
+            HTTPStatus.NOT_FOUND, headers,
             request.format, 'JobResultNotFound', job_id
         )
 

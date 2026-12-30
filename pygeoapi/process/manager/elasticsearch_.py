@@ -240,7 +240,8 @@ class ElasticsearchManager(BaseManager):
                     if mimetype in (None, FORMAT_TYPES[F_JSON],
                                     FORMAT_TYPES[F_JSONLD]):
                         result = json.loads(location)
-            except (TypeError, FileNotFoundError, json.JSONDecodeError):
+            except (TypeError, FileNotFoundError, json.JSONDecodeError) as err:
+                LOGGER.warning(err)
                 raise JobResultNotFoundError()
 
             return mimetype, result
