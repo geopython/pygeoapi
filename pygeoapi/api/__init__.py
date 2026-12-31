@@ -575,10 +575,12 @@ class API:
 
         exception_info = sys.exc_info()
 
-        LOGGER.error(
-            description,
-            exc_info=exception_info if exception_info[0] is not None else None
-        )
+        if status >= HTTPStatus.INTERNAL_SERVER_ERROR:
+            LOGGER.error(
+                description,
+                exc_info=exception_info if exception_info[0] is not None else None  # noqa
+            )
+
         exception = {
             'code': code,
             'type': code,
