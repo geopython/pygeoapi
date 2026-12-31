@@ -227,7 +227,7 @@ class ElasticsearchManager(BaseManager):
             raise JobResultNotFoundError()
         else:
             try:
-                if Path(location).exists():
+                if len(location) <= 255 and Path(location).exists():
                     location = Path(location)
                     if mimetype in (None, FORMAT_TYPES[F_JSON],
                                     FORMAT_TYPES[F_JSONLD]):
@@ -240,7 +240,8 @@ class ElasticsearchManager(BaseManager):
                     if mimetype in (None, FORMAT_TYPES[F_JSON],
                                     FORMAT_TYPES[F_JSONLD]):
                         result = json.loads(location)
-            except (TypeError, FileNotFoundError, json.JSONDecodeError):
+            except (FileNotFoundError, json.JSONDecodeError, TypeError) as err:
+                LOGGER.warning(err)
                 raise JobResultNotFoundError()
 
             return mimetype, result

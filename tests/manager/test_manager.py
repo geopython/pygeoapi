@@ -4,7 +4,7 @@
 #          Tom Kralidis <tomkralidis@gmail.com>
 #
 # Copyright (c) 2023 Ricardo Garcia Silva
-# Copyright (c) 2025 Tom Kralidis
+# Copyright (c) 2026 Tom Kralidis
 #
 # Permission is hereby granted, free of charge, to any person
 # obtaining a copy of this software and associated documentation
@@ -33,7 +33,8 @@ from typing import Dict
 
 import pytest
 
-from pygeoapi.process.base import UnknownProcessError, JobNotFoundError
+from pygeoapi.process.base import (UnknownProcessError, JobNotFoundError,
+                                   JobResultNotFoundError)
 from pygeoapi.process.manager.base import get_manager
 
 from ..util import get_test_file_path
@@ -104,3 +105,28 @@ def test_get_job_result_binary(config):
     mimetype, result = manager.get_job_result(job_id)
     assert mimetype == "application/x-netcdf"
     assert isinstance(result, bytes)
+
+
+def test_get_job_no_result(config):
+    manager = get_manager(config)
+    job_id = "84e0ddc3-6f11-4ca3-926c-e9203476eb45"
+    job_metadata = {
+        "type": "process",
+        "identifier": job_id,
+        "process_id": "dummy",
+        "created": "2024-08-22T12:00:00.000000Z",
+        "started": "2024-08-22T12:00:00.000000Z",
+        "finished": "2024-08-22T12:00:01.000000Z",
+        "updated": "2024-08-22T12:00:01.000000Z",
+        "status": "successful",
+        "mimetype": "application/x-netcdf",
+        "message": "Job complete",
+        "progress": 100
+    }
+    try:
+        manager.get_job(job_id)
+    except JobNotFoundError:
+        manager.add_job(job_metadata)
+
+    with pytest.raises(JobResultNotFoundError):
+        _, _ = manager.get_job_result(job_id)
