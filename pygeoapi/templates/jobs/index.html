@@ -17,7 +17,6 @@
                 <th>{% trans %}Duration{% endtrans %}</th>
                 <th>{% trans %}Progress{% endtrans %}</th>
                 <th>{% trans %}Status{% endtrans %}</th>
-                <th>{% trans %}Message{% endtrans %}</th>
               </tr>
             </thead>
             <tbody>
@@ -38,9 +37,6 @@
                 </td>
                 <td>
                   <mark class="{{job.status}}">{{ job.status }}</mark>
-                </td>
-                <td>
-                  {{ job.message }}
                 </td>
               </tr>
               {% endfor %}
