@@ -59,7 +59,8 @@ from pygeoapi.provider.base import (
     ProviderGenericError, ProviderItemNotFoundError)
 from pygeoapi.util import (get_dataset_formatters, get_typed_value,
                            render_j2_template, to_json,
-                           filter_dict_by_key_value)
+                           filter_dict_by_key_value, select_formatter,
+                           extend_format_enum)
 
 from . import APIRequest, API, validate_datetime, validate_bbox
 
@@ -474,8 +475,7 @@ def get_collection_edr_query(api: API, request: APIRequest,
                                      'collections/edr/query.html', data,
                                      api.default_locale)
     elif request.format in [df.f for df in dataset_formatters.values()]:
-        formatter = [v for v in dataset_formatters.values() if
-                     v.f == request.format][0]
+        formatter = select_formatter(dataset_formatters, request.format)
 
         try:
             content = formatter.write(
@@ -581,8 +581,8 @@ def get_oas_30(cfg: dict, locale: str) -> tuple[list[dict[str, str]], dict[str, 
 
                 dataset_formatters = get_dataset_formatters(v)
                 coll_f_parameter = deepcopy(get_oas_30_parameters(cfg, locale))['f']  # noqa
-                for key, value in dataset_formatters.items():
-                    coll_f_parameter['schema']['enum'].append(value.f)
+                extend_format_enum(
+                    coll_f_parameter['schema']['enum'], dataset_formatters)
 
                 paths[eqe['path']] = {
                     'get': {
