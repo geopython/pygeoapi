@@ -71,6 +71,11 @@ from pygeoapi.models import config as config_models
 from pygeoapi.plugin import load_plugin, PLUGINS
 from pygeoapi.provider import get_provider_default
 
+# Request formats already advertised as built-in document links
+# (GeoJSON, JSON-LD, HTML). A collection formatter for one of these
+# replaces the built-in response but must not add a second link.
+BUILTIN_DOCUMENT_FORMATS = ('json', 'jsonld', 'html')
+
 LOGGER = logging.getLogger(__name__)
 
 DATETIME_FORMAT = '%Y-%m-%dT%H:%M:%S.%fZ'
@@ -778,13 +783,90 @@ def get_dataset_formatters(dataset: dict) -> dict:
             continue
 
         df2 = load_plugin('formatter', {'name': key})
-        dataset_formatters[key] = df2
+        # Key by the request format (f) so a collection override of the
+        # same format replaces this default instead of sitting beside it.
+        # Keep the plugin key (e.g. 'CSV') as the link title.
+        df2.title = key
+        dataset_formatters[_formatter_key(df2)] = df2
 
     for df in dataset.get('formatters', []):
         df2 = load_plugin('formatter', df)
-        dataset_formatters[df2.name] = df2
+        # A custom formatter name is often lowercase ('csv') while the
+        # built-in title is 'CSV'. Prefer the built-in casing when the
+        # override replaces a default of the same format.
+        existing = dataset_formatters.get(_formatter_key(df2))
+        df2.title = existing.title if existing is not None else df2.name
+        dataset_formatters[_formatter_key(df2)] = df2
 
     return dataset_formatters
+
+
+def _formatter_key(formatter) -> str:
+    """
+    Normalized dictionary key for a formatter.
+
+    Collection overrides and built-in formatters must share one key per
+    request format so the override replaces the default. Match is
+    case-insensitive, matching APIRequest.is_valid.
+
+    :param formatter: formatter plugin instance
+
+    :returns: `str` key
+    """
+
+    return (formatter.f or formatter.name or '').lower()
+
+
+def select_formatter(dataset_formatters: dict, format_: str):
+    """
+    Return the formatter that should render `format_`.
+
+    Keys are normalized request formats, and a collection override is
+    stored last, so a matching key is the override rather than the
+    built-in that was inserted first.
+
+    :param dataset_formatters: `dict` from :func:`get_dataset_formatters`
+    :param format_: requested format (`f`)
+
+    :returns: formatter plugin instance, or `None` when not present
+    """
+
+    return dataset_formatters.get((format_ or '').lower())
+
+
+def iter_alternate_formatters(dataset_formatters: dict):
+    """
+    Yield formatters that still need an `alternate` link.
+
+    `json`, `jsonld` and `html` are already advertised by the items
+    response, so a collection formatter for one of those formats must
+    not add a second link.
+
+    :param dataset_formatters: `dict` from :func:`get_dataset_formatters`
+
+    :returns: formatter plugin instances
+    """
+
+    for key, value in dataset_formatters.items():
+        if (value.f or key) in BUILTIN_DOCUMENT_FORMATS:
+            continue
+        yield value
+
+
+def extend_format_enum(enum: list, dataset_formatters: dict) -> list:
+    """
+    Append formatter request values to an OpenAPI `f` enum once each.
+
+    :param enum: `list` of format names already offered
+    :param dataset_formatters: `dict` from :func:`get_dataset_formatters`
+
+    :returns: the same `list`, updated in place
+    """
+
+    for value in dataset_formatters.values():
+        if value.f not in enum:
+            enum.append(value.f)
+    return enum
 
 
 def remove_url_auth(url: str) -> str:

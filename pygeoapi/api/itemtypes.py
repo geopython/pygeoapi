@@ -66,7 +66,9 @@ from pygeoapi.provider.base import (
 from pygeoapi.validator.base import ValidatorGenericError
 
 from pygeoapi.util import (to_json, filter_dict_by_key_value, str2bool,
-                           render_j2_template, get_dataset_formatters)
+                           render_j2_template, get_dataset_formatters,
+                           select_formatter, iter_alternate_formatters,
+                           extend_format_enum)
 
 from . import APIRequest, API, SYSTEM_LOCALE, validate_bbox, validate_datetime
 
@@ -592,12 +594,15 @@ def get_collection_items(
         'href': f'{uri}?f={F_HTML}{serialized_query_params}'
     }])
 
-    for key, value in dataset_formatters.items():
+    # json/jsonld/html are already offered above. Skip a formatter that
+    # only repeats one of those, so a custom json formatter does not add
+    # a second "this document" link next to GeoJSON.
+    for value in iter_alternate_formatters(dataset_formatters):
         content['links'].append({
             'type': value.mimetype,
             'rel': 'alternate',
-            'title': f'This document as {key}',
-            'href': f'{uri}?f={value.name}{serialized_query_params}'
+            'title': f'This document as {value.title}',
+            'href': f'{uri}?f={value.f}{serialized_query_params}'
         })
 
     next_link = False
@@ -680,8 +685,7 @@ def get_collection_items(
                                      content, request.locale)
         return headers, HTTPStatus.OK, content
     elif request.format in [df.f for df in dataset_formatters.values()]:
-        formatter = [v for v in dataset_formatters.values() if
-                     v.f == request.format][0]
+        formatter = select_formatter(dataset_formatters, request.format)
 
         try:
             content = formatter.write(
@@ -1127,8 +1131,8 @@ def get_oas_30(cfg: dict, locale: str) -> tuple[list[dict[str, str]], dict[str, 
 
             dataset_formatters = get_dataset_formatters(v)
             coll_f_parameter = deepcopy(oas_30_parameters)['f']
-            for key, value in dataset_formatters.items():
-                coll_f_parameter['schema']['enum'].append(value.f)
+            extend_format_enum(
+                coll_f_parameter['schema']['enum'], dataset_formatters)
 
             paths[items_path] = {
                 'get': {

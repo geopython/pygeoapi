@@ -45,7 +45,8 @@ from pygeoapi.crs import DEFAULT_STORAGE_CRS, get_supported_crs_list
 from pygeoapi.plugin import load_plugin
 from pygeoapi.provider import get_provider_by_type, get_provider_default
 from pygeoapi.provider.base import ProviderConnectionError, ProviderTypeError
-from pygeoapi.util import dategetter, get_dataset_formatters
+from pygeoapi.util import (dategetter, get_dataset_formatters,
+                           iter_alternate_formatters)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -261,11 +262,12 @@ def gen_collection(api, request, dataset: str,
             'href': f'{api.get_collections_url()}/{dataset}/items?f={F_HTML}'
         }])
 
-        for key, value in get_dataset_formatters(config).items():
+        for value in iter_alternate_formatters(
+                get_dataset_formatters(config)):
             data['links'].append({
                 'type': value.mimetype,
                 'rel': 'items',
-                'title': l10n.translate(f'Items as {key}', locale_),  # noqa
+                'title': l10n.translate(f'Items as {value.title}', locale_),  # noqa
                 'href': f'{api.get_collections_url()}/{dataset}/items?f={value.f}'  # noqa
             })
 
@@ -440,8 +442,9 @@ def gen_collection(api, request, dataset: str,
                 'href': f'{api.get_collections_url()}/{dataset}/{qt}?f={F_HTML}'  # noqa 
             }])
 
-            for key, value in get_dataset_formatters(config).items():
-                title3 = f'{qt} query for this collection as {key}'
+            for value in iter_alternate_formatters(
+                    get_dataset_formatters(config)):
+                title3 = f'{qt} query for this collection as {value.title}'
                 data['links'].append({
                     'type': value.mimetype,
                     'rel': 'data',
