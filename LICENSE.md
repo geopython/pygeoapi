@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 
-Copyright &copy; 2018-2026 pygeoapi development team
+Copyright &copy; 2018-2027 pygeoapi development team
 
 * * *
 
